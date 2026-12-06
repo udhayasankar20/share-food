@@ -1,0 +1,21 @@
+{
+  "name": "share-food-share-love-backend",
+  "version": "1.0.0",
+  "description": "Node.js + Express + Mongoose + Cloudinary + Expo Push API boilerplate for Share Food Share Love",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "cloudinary": "^2.5.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "expo-server-sdk": "^3.13.1",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}

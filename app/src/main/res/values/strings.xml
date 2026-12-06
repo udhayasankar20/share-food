@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Share Food Share Love</string>
+    <string name="app_tagline">Community Surplus Food Rescue</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="nav_nearby">Nearby</string>
+    <string name="nav_donate">Donate</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_stack">Backend API</string>
+    <string name="nearby_empty_title">No surplus meals in this radius</string>
+    <string name="nearby_empty_subtitle">Expand your search radius or share a surplus meal from your kitchen or restaurant.</string>
+    <string name="donate_submit">Publish Surplus Listing</string>
+    <string name="claim_pickup">Claim Pickup</string>
+    <string name="verify_otp">Verify 4-Digit Pickup OTP</string>
+    <string name="mark_delivered">Mark Delivered</string>
+</resources>

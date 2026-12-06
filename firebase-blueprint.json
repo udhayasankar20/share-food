@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "Donation": {
+      "title": "Donation",
+      "description": "A community surplus food donation listing with GPS coordinates, expiry time, atomic volunteer claim lock, and 4-digit pickup OTP.",
+      "type": "object",
+      "properties": {
+        "donorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the food donor."
+        },
+        "donorName": {
+          "type": "string",
+          "description": "Display name of the donor or community kitchen."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short title of the surplus food listing."
+        },
+        "description": {
+          "type": "string",
+          "description": "Details about ingredients, packaging, and pickup instructions."
+        },
+        "foodType": {
+          "type": "string",
+          "enum": ["VEG", "NON_VEG", "MIXED"],
+          "description": "Dietary category of the donated food."
+        },
+        "servingsCount": {
+          "type": "integer",
+          "description": "Estimated number of meal servings available."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the food listing expires."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional photo URL or selected local media URI."
+        },
+        "pickupAddress": {
+          "type": "string",
+          "description": "Street address or landmark for volunteer pickup."
+        },
+        "pickupLatitude": {
+          "type": "number",
+          "description": "Latitude of pickup location."
+        },
+        "pickupLongitude": {
+          "type": "number",
+          "description": "Longitude of pickup location."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["AVAILABLE", "CLAIMED", "PICKED_UP", "DELIVERED", "EXPIRED"],
+          "description": "Lifecycle state of the donation."
+        },
+        "claimedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the claiming volunteer or NGO."
+        },
+        "pickupOtp": {
+          "type": "string",
+          "description": "4-digit verification code generated upon atomic claim."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when food delivery was completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "donorId",
+        "donorName",
+        "title",
+        "description",
+        "foodType",
+        "servingsCount",
+        "expiresAt",
+        "pickupAddress",
+        "pickupLatitude",
+        "pickupLongitude",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Per-user preferences for nearby discovery radius and community role.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Community display name."
+        },
+        "preferredRadiusKm": {
+          "type": "integer",
+          "description": "Preferred nearby search radius in kilometers."
+        },
+        "preferredRole": {
+          "type": "string",
+          "enum": ["VOLUNTEER", "DONOR", "BOTH"],
+          "description": "Primary community participation mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredRadiusKm",
+        "preferredRole",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Top-level collection of community surplus food donations."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User-scoped preferences and community role profile."
+    }
+  }
+}

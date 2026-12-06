@@ -1,0 +1,6 @@
+{
+  "name": "Share Food Share Love",
+  "description": "Community surplus food donation mobile app with nearby GPS discovery, atomic claim locking, 4-digit pickup OTP verification, and Node.js/Express/Mongoose backend boilerplate.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

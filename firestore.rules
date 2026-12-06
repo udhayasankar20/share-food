@@ -1,0 +1,174 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDonation(data) {
+      return data.donorId is string && data.donorId.size() >= 1 && data.donorId.size() <= 128 &&
+             data.donorName is string && data.donorName.size() >= 1 && data.donorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 600 &&
+             data.foodType is string && data.foodType in ['VEG', 'NON_VEG', 'MIXED'] &&
+             data.servingsCount is int && data.servingsCount >= 1 && data.servingsCount <= 1000 &&
+             data.expiresAt is timestamp &&
+             data.pickupAddress is string && data.pickupAddress.size() >= 3 && data.pickupAddress.size() <= 250 &&
+             data.pickupLatitude is number && data.pickupLatitude >= -90 && data.pickupLatitude <= 90 &&
+             data.pickupLongitude is number && data.pickupLongitude >= -180 && data.pickupLongitude <= 180 &&
+             data.status is string && data.status in ['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'DELIVERED', 'EXPIRED'] &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (!('claimedBy' in data) || (data.claimedBy is string && data.claimedBy.size() >= 1 && data.claimedBy.size() <= 128)) &&
+             (!('pickupOtp' in data) || (data.pickupOtp is string && data.pickupOtp.matches('^[0-9]{4}$'))) &&
+             (!('deliveredAt' in data) || (data.deliveredAt is timestamp && data.deliveredAt <= request.time));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.preferredRadiusKm is int && data.preferredRadiusKm >= 1 && data.preferredRadiusKm <= 50 &&
+             data.preferredRole is string && data.preferredRole in ['VOLUNTEER', 'DONOR', 'BOTH'];
+    }
+
+    match /donations/{donationId} {
+      // Scoped read/list: active available listings OR listings owned/claimed by the caller
+      allow get: if isSignedIn() &&
+                    isValidId(donationId) &&
+                    (existing().status == 'AVAILABLE' ||
+                     existing().donorId == request.auth.uid ||
+                     existing().claimedBy == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (existing().status == 'AVAILABLE' ||
+                      existing().donorId == request.auth.uid ||
+                      existing().claimedBy == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(donationId) &&
+                       incoming().donorId == request.auth.uid &&
+                       incoming().status == 'AVAILABLE' &&
+                       incoming().expiresAt > request.time &&
+                       incoming().keys().hasAll([
+                         'donorId', 'donorName', 'title', 'description', 'foodType',
+                         'servingsCount', 'expiresAt', 'pickupAddress',
+                         'pickupLatitude', 'pickupLongitude', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'donorId', 'donorName', 'title', 'description', 'foodType',
+                         'servingsCount', 'expiresAt', 'imageUrl', 'pickupAddress',
+                         'pickupLatitude', 'pickupLongitude', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidDonation(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(donationId) &&
+                       isValidDonation(incoming()) &&
+                       !(existing().status in ['DELIVERED', 'EXPIRED']) &&
+                       incoming().donorId == existing().donorId &&
+                       incoming().donorName == existing().donorName &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action 1: Atomic Claim Lock (AVAILABLE -> CLAIMED)
+                         (existing().status == 'AVAILABLE' &&
+                          existing().expiresAt > request.time &&
+                          incoming().status == 'CLAIMED' &&
+                          incoming().claimedBy == request.auth.uid &&
+                          incoming().pickupOtp is string &&
+                          incoming().pickupOtp.matches('^[0-9]{4}$') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedBy', 'pickupOtp', 'updatedAt'])) ||
+
+                         // Action 2: OTP Pickup Verification (CLAIMED -> PICKED_UP)
+                         (existing().status == 'CLAIMED' &&
+                          existing().claimedBy == request.auth.uid &&
+                          incoming().status == 'PICKED_UP' &&
+                          incoming().claimedBy == existing().claimedBy &&
+                          incoming().pickupOtp == existing().pickupOtp &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+
+                         // Action 3: Delivery Completion (PICKED_UP -> DELIVERED)
+                         (existing().status == 'PICKED_UP' &&
+                          (existing().claimedBy == request.auth.uid || existing().donorId == request.auth.uid) &&
+                          incoming().status == 'DELIVERED' &&
+                          incoming().claimedBy == existing().claimedBy &&
+                          incoming().pickupOtp == existing().pickupOtp &&
+                          incoming().deliveredAt is timestamp && incoming().deliveredAt <= request.time &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveredAt', 'updatedAt'])) ||
+
+                         // Action 4: Donor Marks Listing Expired (AVAILABLE -> EXPIRED)
+                         (existing().status == 'AVAILABLE' &&
+                          existing().donorId == request.auth.uid &&
+                          incoming().status == 'EXPIRED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+
+                         // Action 5: Donor Edits Available Listing
+                         (existing().status == 'AVAILABLE' &&
+                          existing().donorId == request.auth.uid &&
+                          incoming().status == 'AVAILABLE' &&
+                          incoming().expiresAt > request.time &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'foodType', 'servingsCount',
+                            'expiresAt', 'imageUrl', 'pickupAddress',
+                            'pickupLatitude', 'pickupLongitude', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(donationId) &&
+                       existing().donorId == request.auth.uid &&
+                       existing().status in ['AVAILABLE', 'EXPIRED'];
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredRadiusKm', 'preferredRole', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'preferredRadiusKm', 'preferredRole', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'preferredRadiusKm', 'preferredRole', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}
